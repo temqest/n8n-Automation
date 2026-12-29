@@ -1,0 +1,346 @@
+{
+  "name": "Restaurant Growth & Engagement Engine (End-to-End Connected Pipeline)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🚀 END-TO-END CONNECTED RESTAURANT GROWTH PIPELINE\n**1 Trigger → 4 Connected Stages:**\n1. **Local Food Trends → Video Scripts** (RSS + Gemini + Content_Calendar Sheet + Marketing Gmail)\n2. **Review Triage & AI Replies** (Reads new reviews → Sentiment & Dish AI → Auto-Reply + CRM or Manager HITL Alert)\n3. **Trend-Powered Promo Follow-Up** (Uses Stage 1's #1 food trend + Stage 2's happy CRM guests due today → Personalized Promo Gmail)\n4. **Owner Daily Growth Digest** (Summarizes all actions taken into one executive email)",
+        "height": 150,
+        "width": 1680,
+        "color": 4
+      },
+      "id": "sticky-overview",
+      "name": "Sticky Note — Connected Pipeline",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 40]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "trigger-daily",
+      "name": "Daily 9AM Growth Engine Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 320]
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=viral+food+trends+OR+popular+restaurant+dishes+Philippines&hl=en-PH&gl=PH&ceid=PH:en",
+        "options": {}
+      },
+      "id": "s1-rss",
+      "name": "1. Fetch Local Food Trends (RSS)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [420, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().slice(0, 8);\nconst trends = items.map((item, i) => `${i + 1}. ${item.json.title}`);\nreturn [{\n  json: {\n    run_date: new Date().toISOString().slice(0, 10),\n    restaurant_name: $env.RESTAURANT_NAME || 'Bicol Table & Grill',\n    city: $env.RESTAURANT_CITY || 'Naga City, Philippines',\n    signature_dishes: $env.SIGNATURE_DISHES || 'Sizzling Bicol Express, Crispy Kare-Kare, Smoked Laing Pasta, Halo-Halo',\n    trend_digest: trends.join('\\n')\n  }\n}];"
+      },
+      "id": "s1-prep",
+      "name": "2. Prep Trends & Menu Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"You are a food marketing strategist for {{ $json.restaurant_name }} in {{ $json.city }}. Menu: {{ $json.signature_dishes }}.\\n\\nLocal food trends:\\n{{ $json.trend_digest }}\\n\\nPick the #1 hottest trend for today's campaign AND generate 3 short-form TikTok/Reels video scripts. Return strict JSON: { top_trend_theme: string, promo_hook: string, scripts: [{ title, hook_3s, shot_list, caption, hashtags }] }.\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\", \"temperature\": 0.7 }\n}",
+        "options": {}
+      },
+      "id": "s1-gemini",
+      "name": "3. Gemini — Trend Campaign & Video Scripts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.candidates?.[0]?.content?.parts?.[0]?.text || '{\"top_trend_theme\":\"Local Comfort Food\",\"promo_hook\":\"Try our viral spicy platter!\",\"scripts\":[]}';\nconst parsed = JSON.parse(raw);\nconst scripts = parsed.scripts || [];\nconst runDate = new Date().toISOString().slice(0, 10);\n\nreturn [{\n  json: {\n    run_date: runDate,\n    top_trend_theme: parsed.top_trend_theme || 'Local Comfort Food',\n    promo_hook: parsed.promo_hook || 'Try our trending chef special!',\n    scripts_count: scripts.length,\n    scripts_summary: scripts.map((s, i) => `#${i + 1} ${s.title} — Hook: ${s.hook_3s}`).join('\\n'),\n    first_script_title: scripts[0]?.title || 'Chef Special Reel',\n    first_script_hook: scripts[0]?.hook_3s || '',\n    first_script_caption: scripts[0]?.caption || '',\n    status: 'Ready to Film'\n  }\n}];"
+      },
+      "id": "s1-parse",
+      "name": "4. Extract Top Trend & Scripts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 320]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Content_Calendar", "mode": "name" },
+        "columns": { "mappingMode": "autoMapInputData", "value": {} },
+        "options": {}
+      },
+      "id": "s1-sheets",
+      "name": "5. Google Sheets — Log Content Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1380, 320]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.MARKETING_EMAIL || 'marketing@restaurant.com' }}",
+        "subject": "=🎬 Today's Food Trend & Video Scripts: {{ $json.top_trend_theme }}",
+        "emailType": "text",
+        "message": "=Top Local Trend: {{ $json.top_trend_theme }}\nCampaign Hook: {{ $json.promo_hook }}\n\nReady-to-Film Scripts:\n{{ $json.scripts_summary }}",
+        "options": {}
+      },
+      "id": "s1-gmail",
+      "name": "6. Gmail — Send Scripts to Marketing",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1620, 320]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Incoming_Reviews", "mode": "name" },
+        "options": {}
+      },
+      "id": "s2-read-reviews",
+      "name": "7. Google Sheets — Read New Reviews",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [180, 620]
+    },
+    {
+      "parameters": {
+        "jsCode": "const trendCtx = $('4. Extract Top Trend & Scripts').first().json;\nconst followUpDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);\n\nconst pending = $input.all().filter((item) => String(item.json.replied).toUpperCase() !== 'TRUE');\nif (pending.length === 0) {\n  return [{ json: { skipped: true, top_trend_theme: trendCtx.top_trend_theme, promo_hook: trendCtx.promo_hook } }];\n}\n\nreturn pending.map((item) => ({\n  json: {\n    skipped: false,\n    review_id: item.json.review_id || `REV-${Date.now()}`,\n    platform: item.json.platform || 'Google Maps',\n    reviewer_name: item.json.reviewer_name || 'Valued Guest',\n    reviewer_email: item.json.reviewer_email || '',\n    rating: Number(item.json.rating ?? 5),\n    review_text: item.json.review_text || '',\n    next_promo_date: followUpDate,\n    promo_sent: 'FALSE',\n    top_trend_theme: trendCtx.top_trend_theme,\n    promo_hook: trendCtx.promo_hook\n  }\n}));"
+      },
+      "id": "s2-filter-reviews",
+      "name": "8. Filter Unreplied Reviews & Attach Trend",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 620]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"You are a restaurant hospitality manager. Analyze this review and draft a warm reply (<75 words) referencing the dish mentioned.\\nReviewer: {{ $json.reviewer_name }}\\nRating: {{ $json.rating }}/5\\nReview: {{ $json.review_text }}\\nReturn strict JSON: { sentiment: 'positive'|'neutral'|'negative', mentioned_dish: string, suggested_reply: string, escalation_reason: string|null }.\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\", \"temperature\": 0.4 }\n}",
+        "options": {}
+      },
+      "id": "s2-gemini",
+      "name": "9. Gemini — Sentiment & Reply Drafter",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 620]
+    },
+    {
+      "parameters": {
+        "jsCode": "const orig = $('8. Filter Unreplied Reviews & Attach Trend').item.json;\nconst raw = $json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nconst ai = JSON.parse(raw);\nreturn [{\n  json: {\n    ...orig,\n    sentiment: ai.sentiment || (orig.rating >= 4 ? 'positive' : 'negative'),\n    mentioned_dish: ai.mentioned_dish || 'our signature dishes',\n    suggested_reply: ai.suggested_reply || 'Thank you for dining with us!',\n    escalation_reason: ai.escalation_reason || 'None',\n    replied: 'TRUE'\n  }\n}];"
+      },
+      "id": "s2-merge",
+      "name": "10. Merge Review AI Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 620]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.rating }}",
+              "operation": "largerEqual",
+              "value2": 4
+            }
+          ]
+        }
+      },
+      "id": "s2-if",
+      "name": "11. IF Rating >= 4?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1140, 620]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Customer_CRM", "mode": "name" },
+        "columns": { "mappingMode": "autoMapInputData", "value": {} },
+        "options": {}
+      },
+      "id": "s2-crm",
+      "name": "12A. Google Sheets — Save to Customer CRM",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1380, 520]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.reviewer_email }}",
+        "subject": "=Thank you for your {{ $json.rating }}★ review, {{ $json.reviewer_name }}!",
+        "emailType": "text",
+        "message": "={{ $json.suggested_reply }}\n\nPS: We're featuring {{ $json.top_trend_theme }} this week — see you again soon!",
+        "options": {}
+      },
+      "id": "s2-gmail-pos",
+      "name": "13A. Gmail — Send Thank-You Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1620, 520]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.MANAGER_EMAIL || 'manager@restaurant.com' }}",
+        "subject": "=🚨 HITL Escalation: {{ $json.rating }}★ Review ({{ $json.reviewer_name }})",
+        "emailType": "text",
+        "message": "=Review: {{ $json.review_text }}\nIssue: {{ $json.escalation_reason }}\n\nDraft Reply (Approve before posting):\n{{ $json.suggested_reply }}",
+        "options": {}
+      },
+      "id": "s2-gmail-neg",
+      "name": "12B. Gmail — Manager HITL Escalation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1380, 740]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Customer_CRM", "mode": "name" },
+        "options": {}
+      },
+      "id": "s3-read-crm",
+      "name": "14. Google Sheets — Read CRM Due for Promo",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [180, 960]
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date().toISOString().slice(0, 10);\nconst trendCtx = $('4. Extract Top Trend & Scripts').first().json;\n\nconst due = $input.all().filter((item) => {\n  const r = item.json;\n  return String(r.promo_sent).toUpperCase() !== 'TRUE' && Number(r.rating) >= 4 && r.reviewer_email && r.next_promo_date <= today;\n});\n\nreturn due.map((item) => ({\n  json: {\n    ...item.json,\n    promo_code: 'COMEBACK15',\n    top_trend_theme: trendCtx.top_trend_theme,\n    promo_hook: trendCtx.promo_hook\n  }\n}));"
+      },
+      "id": "s3-filter",
+      "name": "15. Filter Due Guests & Inject Stage-1 Trend",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 960]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"Write a warm promo email (<110 words) to {{ $json.reviewer_name }} who loved our {{ $json.mentioned_dish }}. Tie it into this week's trending campaign ({{ $json.top_trend_theme }} — {{ $json.promo_hook }}) and offer 15% off with code {{ $json.promo_code }}. Return strict JSON: { subject: string, body_text: string }.\"\n    }]\n  }],\n  \"generationConfig\": { \"responseMimeType\": \"application/json\", \"temperature\": 0.6 }\n}",
+        "options": {}
+      },
+      "id": "s3-gemini",
+      "name": "16. Gemini — Trend-Aware Promo Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 960]
+    },
+    {
+      "parameters": {
+        "jsCode": "const guest = $('15. Filter Due Guests & Inject Stage-1 Trend').item.json;\nconst raw = $json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';\nconst email = JSON.parse(raw);\nreturn [{\n  json: {\n    review_id: guest.review_id,\n    reviewer_email: guest.reviewer_email,\n    subject: email.subject || `We miss you, ${guest.reviewer_name}! 15% off this week`,\n    body_text: email.body_text || `Come back for ${guest.mentioned_dish} with code ${guest.promo_code}!`,\n    promo_sent: 'TRUE'\n  }\n}];"
+      },
+      "id": "s3-format",
+      "name": "17. Format Promo Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 960]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.reviewer_email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body_text }}",
+        "options": {}
+      },
+      "id": "s3-gmail",
+      "name": "18. Gmail — Send Promo Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1180, 960]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEET_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Customer_CRM", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["review_id"],
+          "value": {
+            "review_id": "={{ $('17. Format Promo Payload').item.json.review_id }}",
+            "promo_sent": "TRUE"
+          }
+        },
+        "options": {}
+      },
+      "id": "s3-update",
+      "name": "19. Google Sheets — Mark Promo Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1420, 960]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.OWNER_EMAIL || 'owner@restaurant.com' }}",
+        "subject": "=📊 Daily Growth Engine Report — {{ $('4. Extract Top Trend & Scripts').first().json.run_date }}",
+        "emailType": "text",
+        "message": "=Daily Restaurant Automation Completed!\n\n1. Top Local Food Trend: {{ $('4. Extract Top Trend & Scripts').first().json.top_trend_theme }}\n2. Video Scripts Logged: {{ $('4. Extract Top Trend & Scripts').first().json.scripts_count }}\n3. Reviews Processed & Replied via AI / HITL Gate\n4. Personalized Trend-Aware Promo Emails Dispatched & Logged in Customer_CRM.",
+        "options": {}
+      },
+      "id": "s4-owner-digest",
+      "name": "20. Gmail — Send Daily Owner Growth Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1660, 960]
+    }
+  ],
+  "connections": {
+    "Daily 9AM Growth Engine Trigger": { "main": [[{ "node": "1. Fetch Local Food Trends (RSS)", "type": "main", "index": 0 }]] },
+    "1. Fetch Local Food Trends (RSS)": { "main": [[{ "node": "2. Prep Trends & Menu Context", "type": "main", "index": 0 }]] },
+    "2. Prep Trends & Menu Context": { "main": [[{ "node": "3. Gemini — Trend Campaign & Video Scripts", "type": "main", "index": 0 }]] },
+    "3. Gemini — Trend Campaign & Video Scripts": { "main": [[{ "node": "4. Extract Top Trend & Scripts", "type": "main", "index": 0 }]] },
+    "4. Extract Top Trend & Scripts": { "main": [[{ "node": "5. Google Sheets — Log Content Calendar", "type": "main", "index": 0 }]] },
+    "5. Google Sheets — Log Content Calendar": { "main": [[{ "node": "6. Gmail — Send Scripts to Marketing", "type": "main", "index": 0 }]] },
+    "6. Gmail — Send Scripts to Marketing": { "main": [[{ "node": "7. Google Sheets — Read New Reviews", "type": "main", "index": 0 }]] },
+
+    "7. Google Sheets — Read New Reviews": { "main": [[{ "node": "8. Filter Unreplied Reviews & Attach Trend", "type": "main", "index": 0 }]] },
+    "8. Filter Unreplied Reviews & Attach Trend": { "main": [[{ "node": "9. Gemini — Sentiment & Reply Drafter", "type": "main", "index": 0 }]] },
+    "9. Gemini — Sentiment & Reply Drafter": { "main": [[{ "node": "10. Merge Review AI Analysis", "type": "main", "index": 0 }]] },
+    "10. Merge Review AI Analysis": { "main": [[{ "node": "11. IF Rating >= 4?", "type": "main", "index": 0 }]] },
+    "11. IF Rating >= 4?": {
+      "main": [
+        [{ "node": "12A. Google Sheets — Save to Customer CRM", "type": "main", "index": 0 }],
+        [{ "node": "12B. Gmail — Manager HITL Escalation", "type": "main", "index": 0 }]
+      ]
+    },
+    "12A. Google Sheets — Save to Customer CRM": { "main": [[{ "node": "13A. Gmail — Send Thank-You Reply", "type": "main", "index": 0 }]] },
+    "13A. Gmail — Send Thank-You Reply": { "main": [[{ "node": "14. Google Sheets — Read CRM Due for Promo", "type": "main", "index": 0 }]] },
+    "12B. Gmail — Manager HITL Escalation": { "main": [[{ "node": "14. Google Sheets — Read CRM Due for Promo", "type": "main", "index": 0 }]] },
+
+    "14. Google Sheets — Read CRM Due for Promo": { "main": [[{ "node": "15. Filter Due Guests & Inject Stage-1 Trend", "type": "main", "index": 0 }]] },
+    "15. Filter Due Guests & Inject Stage-1 Trend": { "main": [[{ "node": "16. Gemini — Trend-Aware Promo Email", "type": "main", "index": 0 }]] },
+    "16. Gemini — Trend-Aware Promo Email": { "main": [[{ "node": "17. Format Promo Payload", "type": "main", "index": 0 }]] },
+    "17. Format Promo Payload": { "main": [[{ "node": "18. Gmail — Send Promo Email", "type": "main", "index": 0 }]] },
+    "18. Gmail — Send Promo Email": { "main": [[{ "node": "19. Google Sheets — Mark Promo Sent", "type": "main", "index": 0 }]] },
+    "19. Google Sheets — Mark Promo Sent": { "main": [[{ "node": "20. Gmail — Send Daily Owner Growth Report", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
